@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
 from flask_cors import CORS
+import numpy as np
 import pyhf
-import cabinetry
 
 from celery import shared_task
 from celery.result import AsyncResult
@@ -34,15 +34,29 @@ def fit_result(id: str) -> dict[str, object]:
     }
 
 
+def fit(model, data):
+    # maximum likelihood fit with MINUIT, as cabinetry.fit.fit did before
+    pyhf.set_backend("numpy", pyhf.optimize.minuit_optimizer(verbose=0))
+    result, correlations, result_obj = pyhf.infer.mle.fit(
+        data,
+        model,
+        return_uncertainties=True,
+        return_correlations=True,
+        return_result_obj=True,
+    )
+    # MINUIT reports a non-zero error for fixed parameters, set it to 0
+    uncertainty = np.where(result_obj.minuit.fixed, 0.0, result[:, 1])
+    return {
+        "bestfit": result[:, 0].tolist(),
+        "uncertainty": uncertainty.tolist(),
+        "correlations": correlations.tolist(),
+        "labels": model.config.par_names,
+    }
+
+
 @shared_task(ignore_result=False)
 def fit_workspace(model, data):
-    try: 
-        fit_results = cabinetry.fit.fit(model, data)
-        return {
-                "bestfit": fit_results.bestfit.tolist(),
-                "uncertainty": fit_results.uncertainty.tolist(),
-                "correlations":fit_results.corr_mat.tolist(),
-                "labels": fit_results.labels
-                }
+    try:
+        return fit(model, data)
     except Exception as e:
         return repr(e)

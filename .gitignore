@@ -1,2 +1,3 @@
 venv
 *.rdb
+__pycache__
