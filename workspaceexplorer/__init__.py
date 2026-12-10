@@ -8,6 +8,7 @@ from celery_init import celery_init_app
 
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://redis:6379/0")
 CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://redis:6379/0")
+FIT_TIME_LIMIT = int(os.environ.get("FIT_TIME_LIMIT", 600))
 
 def init_app(config="config.DevelopmentConfig"):
     app = Flask(__name__, instance_relative_config=True)
@@ -20,6 +21,10 @@ def init_app(config="config.DevelopmentConfig"):
             task_serializer="pickle",
             accept_content=["pickle"],
             result_accept_content=["json"],
+            # after the soft limit the fit is stopped and an error is returned;
+            # the hard limit kills the worker process if the fit does not stop
+            task_soft_time_limit=FIT_TIME_LIMIT,
+            task_time_limit=FIT_TIME_LIMIT + 60,
         ),
     )
 
