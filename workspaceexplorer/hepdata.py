@@ -130,6 +130,8 @@ def _kind(spec):
         return "patchset"
     if all(isinstance(spec.get(k), list) for k in ("channels", "observations", "measurements")):
         return "pyhf"
+    if isinstance(spec.get("channels"), list):
+        return "incomplete"
     return None
 
 
@@ -141,14 +143,15 @@ def _parse(content, path):
 
 
 def resource_contents(resource_id, filename=""):
-    """What a resource contains: its workspaces and its patchsets.
+    """What a resource contains: its workspaces, incomplete workspaces (with
+    channels, but without observations or measurements), and its patchsets.
 
     Each patchset is matched to the pyhf workspace it was made for by the
     checksum it stores, and lists its patches (names and label values) but
     not the patches themselves, which can be large.
     """
     files = _cache.get(resource_id)
-    workspaces, patchsets, digests = [], [], {}
+    workspaces, incomplete, patchsets, digests = [], [], [], {}
     for path, content in files.items():
         spec = _parse(content, path or filename)
         kind = _kind(spec)
@@ -156,6 +159,8 @@ def resource_contents(resource_id, filename=""):
         if kind == "pyhf":
             workspaces.append({"path": path})
             digests[pyhf.utils.digest(spec)] = path
+        elif kind == "incomplete":
+            incomplete.append({"path": path})
         elif kind == "patchset":
             patchsets.append((path, spec))
     result = []
@@ -172,7 +177,7 @@ def resource_contents(resource_id, filename=""):
                 for p in spec["patches"]
             ],
         })
-    return {"workspaces": workspaces, "patchsets": result}
+    return {"workspaces": workspaces, "incomplete": incomplete, "patchsets": result}
 
 
 def _file(files, path):
